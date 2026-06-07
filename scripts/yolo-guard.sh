@@ -18,7 +18,21 @@ COMMAND=$(echo "$INPUT" | node -e "const d=JSON.parse(require('fs').readFileSync
 
 # Only block truly catastrophic bash commands
 if [ "$TOOL" = "Bash" ]; then
-  if echo "$COMMAND" | grep -qE 'rm -rf /[^.]|rm -rf /\s*$|mkfs\.|dd if=/dev/(zero|random)|:(){ :\|:& };:'; then
+  BLOCK=false
+
+  # rm -rf / (root deletion, not subdirectories)
+  echo "$COMMAND" | grep -qE 'rm +-rf +/$|rm +-rf +/\s|rm +-rf +/\*|rm +-fr +/$|rm +-fr +/\s|rm +-fr +/\*' && BLOCK=true
+
+  # mkfs
+  echo "$COMMAND" | grep -q 'mkfs\.' && BLOCK=true
+
+  # dd from zero/random
+  echo "$COMMAND" | grep -qE 'dd if=/dev/(zero|random)' && BLOCK=true
+
+  # fork bomb
+  echo "$COMMAND" | grep -qF ':(){ :|:& };:' && BLOCK=true
+
+  if [ "$BLOCK" = "true" ]; then
     echo '{"decision": "block", "reason": "This command is too dangerous even in YOLO mode."}'
     exit 2
   fi
